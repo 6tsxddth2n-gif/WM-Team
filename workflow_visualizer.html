@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workflow Visualizer</title>
+  <style>
+    :root {
+      --bg: #efefef;
+      --panel: #ffffff;
+      --panel-soft: #f7f7f7;
+      --panel-soft-2: #ececec;
+      --text: #111111;
+      --muted: #64748b;
+      --border: rgba(0,0,0,0.08);
+      --shadow: 0 18px 40px rgba(0,0,0,0.12);
+      --inner: inset 0 1px 2px rgba(255,255,255,0.6), inset 0 -2px 10px rgba(0,0,0,0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .page {
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .shell {
+      max-width: 1500px;
+      margin: 0 auto;
+      background: var(--panel);
+      border-radius: 28px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 24px;
+    }
+
+    .sidebar {
+      min-height: 760px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--panel-soft);
+      border-radius: 28px;
+      padding: 32px;
+      box-shadow: var(--inner);
+    }
+
+    .time-label {
+      font-size: clamp(56px, 7vw, 72px);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .slider-wrap { margin-top: 24px; padding: 0 4px; }
+    .slider { width: 100%; }
+    .range-labels {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .section { margin-top: 24px; }
+    .section h2 {
+      margin: 0 0 12px 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card {
+      background: #f8fafc;
+      border-radius: 18px;
+      padding: 12px 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+
+    .card-title {
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 2px;
+    }
+
+    .card-sub { font-size: 14px; color: #475569; }
+    .card-meta { font-size: 12px; color: #64748b; margin-top: 2px; }
+
+    .canvas-panel {
+      background: var(--panel-soft-2);
+      border-radius: 28px;
+      padding: 16px;
+      box-shadow: var(--inner);
+    }
+
+    .map {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border-radius: 20px;
+      border: 4px solid #8b5cf6;
+      background: #ededed;
+    }
+
+    .shape { position: absolute; }
+    .shape-a { left: 0%; top: 58%; width: 27%; height: 42%; background: #e8c7c7; }
+    .shape-b { left: 49%; top: 56%; width: 35%; height: 44%; background: #cfe6c9; }
+    .shape-c { left: 29%; top: 0%; width: 68%; height: 51%; background: #9a9a9a; border: 3px solid #000; }
+    .shape-d { left: 20%; top: 0%; width: 43%; height: 37%; background: #cfd5f5; }
+    .shape-e { right: 1%; top: 3%; width: 24%; height: 95%; background: #ecdcb9; }
+
+    .badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+    }
+
+    .patient-badge {
+      width: 48px;
+      height: 40px;
+      background: #000;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 4px;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1.15;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+      clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    }
+
+    .team-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid rgba(0,0,0,0.12);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    }
+
+    .tm1 { background: #b91c1c; color: #fff; }
+    .tm2 { background: #1d4ed8; color: #fff; }
+    .tm3 { background: #f59e0b; color: #111; }
+    .tmk {
+      color: #111;
+      background: linear-gradient(90deg, #86efac 0%, #60a5fa 50%, #f9a8d4 100%);
+    }
+
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: 1fr; }
+      .sidebar { min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="shell">
+      <div class="grid">
+        <div class="sidebar">
+          <div>
+            <div id="timeLabel" class="time-label">10•45</div>
+            <div class="slider-wrap">
+              <input id="timeSlider" class="slider" type="range" min="0" step="1" />
+              <div class="range-labels">
+                <span id="startLabel">10:45</span>
+                <span id="endLabel">14:05</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section">
+              <h2>Aktive Patient:innen</h2>
+              <div id="patientList" class="stack"></div>
+            </div>
+
+            <div class="section">
+              <h2>Aktive Teammitglieder</h2>
+              <div id="teamList" class="stack"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-panel">
+          <div id="map" class="map">
+            <div class="shape shape-a"></div>
+            <div class="shape shape-b"></div>
+            <div class="shape shape-c">
+              <div class="shape shape-d"></div>
+              <div class="shape shape-e"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const patients = [
+      { id: 1, name: "Patient 1", steps: [
+        { start: "10:45", end: "11:00", zone: "wb1_slot_1", label: "Wartebereich 1" },
+        { start: "11:00", end: "11:15", zone: "liegeA", label: "Liege A" },
+        { start: "11:15", end: "11:30", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "11:30", end: "12:00", zone: "wb2_slot_1", label: "Nassphase" },
+        { start: "12:00", end: "12:05", zone: "wb2_slot_1", label: "Phase 2" },
+      ]},
+      { id: 2, name: "Patient 2", steps: [
+        { start: "11:00", end: "11:15", zone: "wb1_slot_2", label: "Wartebereich 1" },
+        { start: "11:15", end: "11:30", zone: "liegeA", label: "Liege A" },
+        { start: "11:30", end: "11:45", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "11:45", end: "12:15", zone: "wb2_slot_2", label: "Nassphase" },
+        { start: "12:15", end: "12:20", zone: "wb2_slot_2", label: "Phase 2" },
+      ]},
+      { id: 3, name: "Patient 3", steps: [
+        { start: "11:15", end: "11:30", zone: "wb1_slot_1", label: "Wartebereich 1" },
+        { start: "11:30", end: "11:45", zone: "liegeA", label: "Liege A" },
+        { start: "11:45", end: "11:55", zone: "liegeB", label: "Warten auf Liege B" },
+        { start: "11:55", end: "12:10", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "12:10", end: "12:40", zone: "wb2_slot_1", label: "Nassphase" },
+        { start: "12:40", end: "12:45", zone: "wb2_slot_1", label: "Phase 2" },
+      ]},
+      { id: 4, name: "Patient 4", steps: [
+        { start: "11:30", end: "11:45", zone: "wb1_slot_2", label: "Wartebereich 1" },
+        { start: "11:45", end: "12:00", zone: "liegeA", label: "Liege A" },
+        { start: "12:10", end: "12:25", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "12:25", end: "12:55", zone: "wb2_slot_2", label: "Nassphase" },
+        { start: "12:55", end: "13:00", zone: "wb2_slot_2", label: "Phase 2" },
+      ]},
+      { id: 5, name: "Patient 5", steps: [
+        { start: "12:05", end: "12:20", zone: "wb1_slot_1", label: "Wartebereich 1" },
+        { start: "12:20", end: "12:35", zone: "liegeA", label: "Liege A" },
+        { start: "12:35", end: "12:50", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "12:50", end: "13:20", zone: "wb2_slot_1", label: "Nassphase" },
+        { start: "13:20", end: "13:25", zone: "wb2_slot_1", label: "Phase 2" },
+      ]},
+      { id: 6, name: "Patient 6", steps: [
+        { start: "12:30", end: "12:45", zone: "wb1_slot_2", label: "Wartebereich 1" },
+        { start: "12:45", end: "13:00", zone: "liegeA", label: "Liege A" },
+        { start: "13:00", end: "13:15", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "13:15", end: "13:45", zone: "wb2_slot_2", label: "Nassphase" },
+        { start: "13:45", end: "13:50", zone: "wb2_slot_2", label: "Phase 2" },
+      ]},
+      { id: 7, name: "Patient 7", steps: [
+        { start: "12:45", end: "13:00", zone: "wb1_slot_1", label: "Wartebereich 1" },
+        { start: "13:00", end: "13:15", zone: "liegeA", label: "Liege A" },
+        { start: "13:15", end: "13:30", zone: "liegeB", label: "Liege B Phase 1" },
+        { start: "13:30", end: "14:00", zone: "wb2_slot_1", label: "Nassphase" },
+        { start: "14:00", end: "14:05", zone: "wb2_slot_1", label: "Phase 2" },
+      ]},
+    ];
+
+    const team = [
+      { id: "tm1", label: "TM-1", className: "tm1", steps: [
+        { start: "10:45", end: "11:00", zone: "wb1_tm1", task: "Blut/Befragung P1" },
+        { start: "11:00", end: "11:15", zone: "wb1_tm1", task: "Blut/Befragung P2" },
+        { start: "11:15", end: "11:30", zone: "wb1_tm1", task: "Blut/Befragung P3" },
+        { start: "11:30", end: "11:45", zone: "wb1_tm1", task: "Blut/Befragung P4" },
+        { start: "12:05", end: "12:20", zone: "wb1_tm1", task: "Blut/Befragung P5" },
+        { start: "12:30", end: "12:45", zone: "wb1_tm1", task: "Blut/Befragung P6" },
+        { start: "12:45", end: "13:00", zone: "wb1_tm1", task: "Blut/Befragung P7" },
+      ]},
+      { id: "tm2", label: "TM-2", className: "tm2", steps: [
+        { start: "11:00", end: "11:15", zone: "liegeA_tm2", task: "LDI/FLIR/3D P1" },
+        { start: "11:15", end: "11:30", zone: "liegeA_tm2", task: "LDI/FLIR/3D P2" },
+        { start: "11:30", end: "11:45", zone: "liegeA_tm2", task: "LDI/FLIR/3D P3" },
+        { start: "11:45", end: "12:00", zone: "liegeA_tm2", task: "LDI/FLIR/3D P4" },
+        { start: "12:00", end: "12:05", zone: "wb2_tm2_slot_1", task: "Phase 2 P1" },
+        { start: "12:15", end: "12:20", zone: "wb2_tm2_slot_2", task: "Phase 2 P2" },
+        { start: "12:20", end: "12:35", zone: "liegeA_tm2", task: "LDI/FLIR/3D P5" },
+        { start: "12:40", end: "12:45", zone: "wb2_tm2_slot_1", task: "Phase 2 P3" },
+        { start: "12:45", end: "13:00", zone: "liegeA_tm2", task: "LDI/FLIR/3D P6" },
+        { start: "13:00", end: "13:15", zone: "liegeA_tm2", task: "LDI/FLIR/3D P7" },
+        { start: "13:20", end: "13:25", zone: "wb2_tm2_slot_1", task: "Phase 2 P5" },
+        { start: "13:45", end: "13:50", zone: "wb2_tm2_slot_2", task: "Phase 2 P6" },
+        { start: "14:00", end: "14:05", zone: "wb2_tm2_slot_1", task: "Phase 2 P7" },
+      ]},
+      { id: "tm3", label: "TM-3", className: "tm3", steps: [
+        { start: "11:15", end: "11:30", zone: "liegeB_tm3", task: "Phase 1 P1" },
+        { start: "11:30", end: "11:45", zone: "liegeB_tm3", task: "Phase 1 P2" },
+        { start: "11:55", end: "12:10", zone: "liegeB_tm3", task: "Phase 1 P3" },
+        { start: "12:10", end: "12:25", zone: "liegeB_tm3", task: "Phase 1 P4" },
+        { start: "12:35", end: "12:50", zone: "liegeB_tm3", task: "Phase 1 P5" },
+        { start: "12:55", end: "13:00", zone: "wb2_tm3_slot_2", task: "Phase 2 P4" },
+        { start: "13:00", end: "13:15", zone: "liegeB_tm3", task: "Phase 1 P6" },
+        { start: "13:15", end: "13:30", zone: "liegeB_tm3", task: "Phase 1 P7" },
+      ]},
+      { id: "tmk", label: "TM-K", className: "tmk", steps: [
+        { start: "10:45", end: "11:00", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "11:00", end: "11:05", zone: "liegeA_tmk", task: "HWES P1" },
+        { start: "11:05", end: "11:15", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "11:15", end: "11:20", zone: "liegeA_tmk", task: "HWES P2" },
+        { start: "11:20", end: "11:30", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "11:30", end: "11:35", zone: "liegeA_tmk", task: "HWES P3" },
+        { start: "11:35", end: "11:45", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "11:45", end: "11:50", zone: "liegeA_tmk", task: "HWES P4" },
+        { start: "11:50", end: "12:20", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "12:20", end: "12:25", zone: "liegeA_tmk", task: "HWES P5" },
+        { start: "12:25", end: "12:45", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "12:45", end: "12:50", zone: "liegeA_tmk", task: "HWES P6" },
+        { start: "12:50", end: "13:00", zone: "vorbereitung", task: "Koordination/Aufruf" },
+        { start: "13:00", end: "13:05", zone: "liegeA_tmk", task: "HWES P7" },
+        { start: "13:05", end: "14:05", zone: "vorbereitung", task: "Koordination/Aufruf" },
+      ]},
+    ];
+
+    const zonePositions = {
+      vorbereitung: { left: 31.5, top: 47.5 },
+      idle_above_tmk: { left: 31.5, top: 40.5 },
+      wb1_slot_1: { left: 7, top: 66 },
+      wb1_slot_2: { left: 15, top: 66 },
+      wb1_tm1: { left: 28.5, top: 66.5 },
+      liegeA: { left: 55, top: 9.5 },
+      liegeA_tmk: { left: 49.5, top: 16 },
+      liegeA_tm2: { left: 44, top: 23 },
+      liegeB: { left: 89, top: 24 },
+      liegeB_tm3: { left: 80, top: 45 },
+      wb2_slot_1: { left: 63, top: 74 },
+      wb2_slot_2: { left: 78, top: 74 },
+      wb2_tm2_slot_1: { left: 63, top: 66 },
+      wb2_tm2_slot_2: { left: 78, top: 66 },
+      wb2_tm3_slot_1: { left: 63, top: 66 },
+      wb2_tm3_slot_2: { left: 78, top: 66 },
+    };
+
+    function timeToMinutes(time) {
+      const [hours, minutes] = time.split(":").map(Number);
+      return hours * 60 + minutes;
+    }
+
+    function minutesToTime(minutes) {
+      const h = String(Math.floor(minutes / 60)).padStart(2, "0");
+      const m = String(minutes % 60).padStart(2, "0");
+      return `${h}:${m}`;
+    }
+
+    function isActive(step, currentTime) {
+      const start = timeToMinutes(step.start);
+      const end = timeToMinutes(step.end);
+      return currentTime >= start && currentTime < end;
+    }
+
+    function getActiveStep(steps, currentTime) {
+      return steps.find(step => isActive(step, currentTime)) || null;
+    }
+
+    function getDisplayStep(steps, currentTime) {
+      const active = getActiveStep(steps, currentTime);
+      if (active) return active;
+
+      const firstStart = Math.min(...steps.map(step => timeToMinutes(step.start)));
+      const lastEnd = Math.max(...steps.map(step => timeToMinutes(step.end)));
+
+      if (currentTime < firstStart || currentTime >= lastEnd) return null;
+
+      const previousSteps = steps
+        .filter(step => timeToMinutes(step.start) <= currentTime)
+        .sort((a, b) => timeToMinutes(b.start) - timeToMinutes(a.start));
+
+      return previousSteps[0] || null;
+    }
+
+    function getActiveSteps(steps, currentTime) {
+      return steps.filter(step => isActive(step, currentTime));
+    }
+
+    const startMinutes = timeToMinutes("10:45");
+    const endMinutes = timeToMinutes("14:05");
+    const timeline = [];
+    for (let t = startMinutes; t <= endMinutes; t += 5) timeline.push(t);
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+
+    function runSelfChecks() {
+      assert(timeToMinutes("10:45") === 645, "timeToMinutes failed for 10:45");
+      assert(minutesToTime(645) === "10:45", "minutesToTime failed for 645");
+      assert(isActive({ start: "10:45", end: "11:00", zone: "wb1_slot_1" }, 645) === true, "isActive should include start");
+      assert(isActive({ start: "10:45", end: "11:00", zone: "wb1_slot_1" }, 660) === false, "isActive should exclude end");
+      assert(getActiveStep(patients[0].steps, timeToMinutes("11:05")).label === "Liege A", "Patient 1 should be on Liege A at 11:05");
+      assert(getActiveSteps(team[0].steps, timeToMinutes("11:00")).length === 1, "TM-1 should only handle Wartebereich 1 at 11:00");
+      assert(getActiveStep(patients[6].steps, timeToMinutes("14:00")).label === "Phase 2", "Patient 7 should be in phase 2 at 14:00");
+      assert(timeline[0] === startMinutes, "Timeline should start at startMinutes");
+      assert(timeline[timeline.length - 1] === endMinutes, "Timeline should end at endMinutes");
+      assert(getActiveStep(patients[1].steps, timeToMinutes("11:10")).zone === "wb1_slot_2", "Patient 2 should be in Wartebereich 1 at 11:10");
+      assert(getActiveStep(team[2].steps, timeToMinutes("13:05")).task === "Phase 1 P6", "TM-3 should handle Phase 1 P6 at 13:05");
+      assert(getActiveStep(team[3].steps, timeToMinutes("11:02")).task === "HWES P1", "TM-K should handle HWES P1 in the first 5 minutes on Liege A");
+      assert(getDisplayStep(patients[3].steps, timeToMinutes("12:05")).zone === "liegeA", "Patient 4 should remain on Liege A during the pause before Phase 1");
+      assert(getDisplayStep(patients[2].steps, timeToMinutes("11:50")).zone === "liegeB", "Patient 3 should wait on Liege B between 11:45 and 11:55");
+      assert(getActiveStep(team[1].steps, timeToMinutes("12:16")).zone === "wb2_tm2_slot_2", "TM-2 should move toward the active patient in Wartebereich 2 slot 2");
+      assert(getActiveStep(team[2].steps, timeToMinutes("12:56")).zone === "wb2_tm3_slot_2", "TM-3 should move toward the active patient in Wartebereich 2 slot 2");
+      assert(getActiveStep(team[1].steps, timeToMinutes("12:22")).task === "LDI/FLIR/3D P5", "TM-2 should return to Liege A for Patient 5");
+      assert(getActiveStep(team[1].steps, timeToMinutes("12:05")) === null, "TM-2 should not still be active exactly at the end of Phase 2 P1");
+    }
+
+    runSelfChecks();
+
+    const map = document.getElementById("map");
+    const timeLabel = document.getElementById("timeLabel");
+    const timeSlider = document.getElementById("timeSlider");
+    const patientList = document.getElementById("patientList");
+    const teamList = document.getElementById("teamList");
+    const startLabel = document.getElementById("startLabel");
+    const endLabel = document.getElementById("endLabel");
+
+    startLabel.textContent = minutesToTime(startMinutes);
+    endLabel.textContent = minutesToTime(endMinutes);
+    timeSlider.max = String(timeline.length - 1);
+    timeSlider.value = "0";
+
+    function createPatientBadge(patient, displayStep) {
+      const pos = zonePositions[displayStep.zone];
+      const wrapper = document.createElement("div");
+      wrapper.className = "badge";
+      wrapper.style.left = pos.left + "%";
+      wrapper.style.top = pos.top + "%";
+      wrapper.title = `${patient.name}: ${displayStep.label || ""}`;
+
+      const inner = document.createElement("div");
+      inner.className = "patient-badge";
+      inner.textContent = patient.name;
+      wrapper.appendChild(inner);
+      return wrapper;
+    }
+
+    function createTeamBadge(member, displayStep) {
+      const pos = zonePositions[displayStep.zone];
+      const wrapper = document.createElement("div");
+      wrapper.className = "badge";
+      wrapper.style.left = pos.left + "%";
+      wrapper.style.top = pos.top + "%";
+      wrapper.style.zIndex = 30;
+      wrapper.title = `${member.label}: ${displayStep.task || ""}`;
+
+      const inner = document.createElement("div");
+      inner.className = `team-badge ${member.className}`;
+      inner.textContent = member.label;
+      wrapper.appendChild(inner);
+      return wrapper;
+    }
+
+    function buildCard(title, sub, meta) {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "card-title";
+      titleEl.textContent = title;
+      card.appendChild(titleEl);
+
+      if (sub) {
+        const subEl = document.createElement("div");
+        subEl.className = "card-sub";
+        subEl.textContent = sub;
+        card.appendChild(subEl);
+      }
+
+      if (meta) {
+        const metaEl = document.createElement("div");
+        metaEl.className = "card-meta";
+        metaEl.textContent = meta;
+        card.appendChild(metaEl);
+      }
+
+      return card;
+    }
+
+    function render(index) {
+      const currentTime = timeline[index] ?? startMinutes;
+      const currentTimeLabel = minutesToTime(currentTime);
+      timeLabel.textContent = currentTimeLabel.replace(":", "•");
+
+      map.querySelectorAll('.badge').forEach(el => el.remove());
+      patientList.innerHTML = "";
+      teamList.innerHTML = "";
+
+      const activePatients = patients
+        .map(patient => ({ patient, step: getDisplayStep(patient.steps, currentTime) }))
+        .filter(entry => entry.step !== null);
+
+      if (activePatients.length === 0) {
+        patientList.appendChild(buildCard("Keine aktiven Patient:innen", "", ""));
+      } else {
+        activePatients.forEach(({ patient, step }) => {
+          map.appendChild(createPatientBadge(patient, step));
+          patientList.appendChild(buildCard(patient.name, step.label, `${step.start}–${step.end}`));
+        });
+      }
+
+      team.forEach(member => {
+        const steps = getActiveSteps(member.steps, currentTime);
+        const activeStep = getActiveStep(member.steps, currentTime);
+        const displayStep = activeStep || { zone: "idle_above_tmk", task: "Wartet" };
+        map.appendChild(createTeamBadge(member, displayStep));
+
+        const card = document.createElement("div");
+        card.className = "card";
+        const title = document.createElement("div");
+        title.className = "card-title";
+        title.textContent = member.label;
+        card.appendChild(title);
+
+        if (steps.length === 0) {
+          const sub = document.createElement("div");
+          sub.className = "card-sub";
+          sub.textContent = "Wartet";
+          card.appendChild(sub);
+
+          const meta = document.createElement("div");
+          meta.className = "card-meta";
+          meta.textContent = "oberhalb TM-K";
+          card.appendChild(meta);
+        } else {
+          steps.forEach(step => {
+            const row = document.createElement("div");
+            row.className = "card-sub";
+            row.textContent = step.task;
+            card.appendChild(row);
+
+            const meta = document.createElement("div");
+            meta.className = "card-meta";
+            meta.textContent = `${step.start}–${step.end}`;
+            card.appendChild(meta);
+          });
+        }
+
+        teamList.appendChild(card);
+      });
+    }
+
+    timeSlider.addEventListener("input", (e) => render(Number(e.target.value)));
+    render(0);
+  </script>
+</body>
+</html>
